@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 ARCHIVE = "devices-subg.zip"
 ROOT_FILES = {
-    "CMakeLists.txt", "README.md", "CONTRIBUTING.md", "LICENSE", "NOTICE",
+    "AGENTS.md", "CMakeLists.txt", "README.md", "CONTRIBUTING.md", "LICENSE", "NOTICE",
     ".gitignore",
 }
 ALLOWED = {
@@ -39,7 +39,8 @@ def _check(path: str, mode: str, data: bytes) -> bool:
         raise ValueError(f"Unsupported Git mode for {path}")
     if b"\0" in data or CREDENTIAL.search(data) or PRIVATE.search(data):
         raise ValueError(f"Review binary, local detail or credential in {path}")
-    data.decode("utf-8")
+    if not data.isascii() or not path.isascii():
+        raise ValueError("Use English ASCII text and escape protocol values")
     if path in {".github/workflows/ci.yml", ".github/workflows/cd.yml",
                 ".github/dependabot.yml", ".github/package.py", ".github/test_package.py"}:
         return False

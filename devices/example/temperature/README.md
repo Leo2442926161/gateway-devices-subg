@@ -1,3 +1,5 @@
-# 温度样例
+# Synthetic temperature fixture
 
-输入为合成五字节报文，示例编号为 2。输出单位为 0.01 °C。样本均为合成数据。
+Include `SubgTemperature.h` and call `devices::subg::Temperature(sensor, payload)`. The result is an optional integer in hundredths of a degree Celsius. An empty result means no reading.
+
+Use the synthetic five-byte payload 01 02 54 FF 83 with sensor 2. Byte 0 is version 1, byte 1 is the nonzero sensor ID and byte 2 is ASCII T. Bytes 3 and 4 encode -125 as a signed big-endian integer. Reject wrong versions, IDs, lengths and values outside -4000 through 12500. The caller verifies the source and frame integrity.

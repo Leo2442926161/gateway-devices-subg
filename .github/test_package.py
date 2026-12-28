@@ -38,6 +38,7 @@ class PackageTest(unittest.TestCase):
             ("docs/test.md", "100644", b"/ho" + b"me/user/file"),
             ("docs/test.md", "100644", b"192." + b"168.1.2"),
             ("tests/test.json", "100644", b'{"password":"' + b'x' * 8 + b'"}'),
+            ("docs/example.md", "100644", b"\xc3\xa9"),
             ("docs/.env", "100644", b""),
             ("include/../a.h", "100644", b""),
             ("docs/key.md", "100644", b"ghp_" + b"x" * 36),
