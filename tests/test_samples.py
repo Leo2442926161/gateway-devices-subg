@@ -1,38 +1,34 @@
-"""Reject ambiguous or out-of-range sample data."""
-import json
+"""Validate the single-file contract and state-only display."""
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from shutil import copytree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import samples
 
 
 class Validation(unittest.TestCase):
-    """Check malformed contributions against an isolated copy."""
+    """Exercise valid metadata and malformed declarations."""
 
-    def test_rejected(self) -> None:
-        """Bad expectations, duplicate keys and unknown fields must fail."""
+    def test_adapter(self) -> None:
+        """Keep permissions independent of report decoding."""
+        source = samples.ROOT / "devices/example/temperature.cpp"
+        name, cases, field = samples._validate(source)
+        self.assertEqual(name, "example.temperature")
+        self.assertEqual(field["reportDivisor"], 100)
+        self.assertTrue(field["hasState"])
+        self.assertFalse(field["canGet"] or field["canSet"] or field["canInvoke"])
         with tempfile.TemporaryDirectory() as work:
-            folder = Path(work) / "example/temperature"
-            copytree(samples.ROOT / "devices/example/temperature", folder)
-            samples._validate(folder)
-            path = folder / "tests.json"
-            cases = json.loads(path.read_text())
-            for bad in [cases[:1], cases + cases, cases + [{"hex": "aa", "expected": 40000}],
-                        cases + [{"hex": "af", "expected": True}], cases + [{"hex": "0", "expected": None}]]:
-                path.write_text(json.dumps(bad))
+            path = Path(work) / "demo/air.cpp"
+            path.parent.mkdir()
+            data = source.read_text()
+            for bad in [data.splitlines()[0], data.replace("centi_celsius", "centi_percent"),
+                        data + '// @case "aa" 40000', data + '// @case "aa" true',
+                        data + '// @case "a" null', data + '// @case "" null', data + '// @set temperature']:
+                path.write_text(bad + "\n")
                 with self.assertRaises(ValueError):
-                    samples._validate(folder)
-            path.write_text(json.dumps(cases))
-            path = folder / "device.json"
-            original = path.read_text()
-            for extra in ['"schema":1,', '"extra":1,']:
-                path.write_text("{" + extra + original[1:])
-                with self.assertRaises(ValueError):
-                    samples._validate(folder)
+                    samples._validate(path)
 
 
 if __name__ == "__main__":

@@ -60,7 +60,7 @@ jobs:
           ctest --test-dir single --output-on-failure
           {
             echo "### Device checks"
-            echo "- Sample definitions: $(find devices -name device.json | wc -l)"
+            echo "- Sample definitions: $(find devices -name '*.cpp' | wc -l)"
             echo "- Source archive bytes: $(stat -c %s devices-*.zip)"
             echo "- Standalone replay and archive rebuild passed"
           } >> "$GITHUB_STEP_SUMMARY"

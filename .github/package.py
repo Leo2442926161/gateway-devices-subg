@@ -30,8 +30,7 @@ PRIVATE = re.compile(
     rb"\b(?:password|api[_-]?key|access[_-]?token|network[_-]?key)\b[\"']?\s*[:=]\s*[\"']?[^\s\"']{6,})",
     re.IGNORECASE,
 )
-DEVICE = re.compile(r"devices/[a-z][a-z0-9_]{0,39}/[a-z][a-z0-9_]{0,39}/"
-                    r"(?:device\.json|tests\.json|decoder\.cpp|README\.md)")
+DEVICE = re.compile(r"devices/[a-z][a-z0-9_]{0,39}/[a-z][a-z0-9_]{0,39}\.cpp")
 
 
 def _check(path: str, mode: str, data: bytes) -> bool:
@@ -72,10 +71,10 @@ def _review(base: str) -> None:
     if not re.fullmatch(r"[a-f0-9]{40}", base):
         raise ValueError("Expected a base commit")
     paths = _git("diff", "--name-only", "--no-renames", "-z", base, "HEAD").decode().split("\0")[:-1]
-    devices = {"/".join(p.split("/")[1:3]) for p in paths if DEVICE.fullmatch(p)}
+    devices = {p[8:-4] for p in paths if DEVICE.fullmatch(p)}
     shared = sum(p.startswith((".github/", "tools/", "include/", "catalog/")) or
                  p in ROOT_FILES for p in paths if not p.endswith(".md"))
-    code = sum(p.endswith("/decoder.cpp") for p in paths)
+    code = sum(bool(DEVICE.fullmatch(p)) for p in paths)
     print("### Review scope")
     print(f"- Changed files: {len(paths)}")
     print(f"- Samples touched: {len(devices)}")

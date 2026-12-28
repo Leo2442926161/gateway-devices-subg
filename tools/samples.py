@@ -9,30 +9,26 @@ PROTOCOL = "subg"
 UNITS = {"temperature": ("centi_celsius", -27315, 32767), "humidity": ("centi_percent", 0, 10000)}
 
 
-def _unique(pairs):
-    result = dict(pairs)
-    if len(result) != len(pairs):
-        raise ValueError("Duplicate JSON key")
-    return result
-
-
-def _load(path: Path):
-    return json.loads(path.read_text(), object_pairs_hook=_unique)
-
-
-def _validate(folder: Path) -> tuple[str, list]:
-    name = folder.parent.name + "." + folder.name
-    if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,39}", name):
+def _validate(path: Path) -> tuple[str, list, dict]:
+    name = path.parent.name + "." + path.stem
+    if path.suffix != ".cpp" or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}\.[a-z][a-z0-9_]{0,39}", name):
         raise ValueError("Invalid sample path")
-    if {x.name for x in folder.iterdir()} != {"device.json", "tests.json", "decoder.cpp", "README.md"}:
-        raise ValueError(f"Unexpected or missing files in {name}")
-    device = _load(folder / "device.json")
-    cap = device["capability"]
-    unit, low, high = UNITS[cap]
-    if type(device["schema"]) is not int or device != dict(schema=1, id=name, protocol=PROTOCOL,
-                                                          capability=cap, unit=unit, mode="sample"):
-        raise ValueError(f"Invalid definition for {name}")
-    cases = _load(folder / "tests.json")
+    lines = path.read_text(encoding="ascii").splitlines()
+    match = re.fullmatch(r'// @value (\w+) "([A-Za-z][A-Za-z0-9 -]{0,63})" (\w+)', lines[0] if lines else "")
+    if not match or match[1] not in UNITS or match[3] != UNITS[match[1]][0]:
+        raise ValueError(f"Expected one typed value for {name}")
+    cap, label, _ = match.groups()
+    _, low, high = UNITS[cap]
+    field = dict(key=cap, label=label, widget="value", access="read", hasState=True, canGet=False,
+                 canSet=False, canInvoke=False, reportDivisor=100, unit="Celsius" if cap == "temperature" else "%")
+    cases = []
+    for line in lines[1:]:
+        if not line.lstrip().startswith("// @"):
+            continue
+        case = re.fullmatch(r'// @case "((?:[0-9a-fA-F]{2}){0,1024})" (null|-?[0-9]{1,6})', line)
+        if not case:
+            raise ValueError(f"Invalid declaration in {name}")
+        cases.append(dict(hex=case[1], expected=None if case[2] == "null" else int(case[2])))
     seen = set()
     outcomes = set()
     for case in cases:
@@ -46,7 +42,7 @@ def _validate(folder: Path) -> tuple[str, list]:
         outcomes.add(value is None)
     if len(outcomes) != 2 or b"" not in seen or len(seen) < 3:
         raise ValueError(f"Include a reading, empty frame and nonempty rejection in {name}")
-    return name, cases
+    return name, cases, field
 
 
 def _generate(output: Path, selected: str | None) -> None:
@@ -54,12 +50,16 @@ def _generate(output: Path, selected: str | None) -> None:
     calls = []
     tests = ['#include "DeviceSamples.h"', 'int main()', '{']
     sources = []
+    display = dict(schema=1, fields=[], profiles={})
     for folder in sorted((ROOT / "devices").glob("*/*")):
-        name, cases = _validate(folder)
+        name, cases, field = _validate(folder)
         if selected and name != selected:
             continue
         ns = name.replace(".", "::")
-        sources.append((folder / "decoder.cpp").relative_to(ROOT).as_posix())
+        sources.append(folder.relative_to(ROOT).as_posix())
+        if field not in display["fields"]:
+            display["fields"].append(field)
+        display["profiles"][name] = [display["fields"].index(field)]
         registry.append(f'namespace subg_samples::{ns} {{ std::optional<int32_t> Decode(std::string_view); }}')
         calls.append(f'    if (id == "{name}")\n    {{\n        return ::subg_samples::{ns}::Decode(frame);\n    }}')
         for case in cases:
@@ -75,6 +75,7 @@ def _generate(output: Path, selected: str | None) -> None:
                      '{', *calls, '    return std::nullopt;', '}'])
     tests.extend(['    return subg_samples::Decode("", "").has_value();', '}'])
     output.mkdir(parents=True, exist_ok=True)
+    (output / "Display.json").write_text(json.dumps(display, indent=2) + "\n", encoding="ascii")
     for filename, lines in [('Registry.cpp', registry), ('Replay.cpp', tests), ('sources.txt', sources)]:
         (output / filename).write_text('\n'.join(lines) + '\n')
 

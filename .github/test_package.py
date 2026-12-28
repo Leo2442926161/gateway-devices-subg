@@ -15,13 +15,13 @@ class PackageTest(unittest.TestCase):
     def test_files(self) -> None:
         """Keep build inputs and omit automation."""
         self.assertTrue(_check("include/Example.h", "100644", b""))
-        self.assertTrue(_check("devices/example/temperature/device.json", "100644", b"{}"))
+        self.assertTrue(_check("devices/example/temperature.cpp", "100644", b"{}"))
         self.assertFalse(_check(".github/workflows/ci.yml", "100644", b""))
 
     def test_report(self) -> None:
         """Report changed samples without echoing untrusted paths."""
         output = StringIO()
-        changes = b"devices/a/b/decoder.cpp\0include/T.h\0unknown-file\0"
+        changes = b"devices/a/b.cpp\0include/T.h\0unknown-file\0"
         with patch("package._git", return_value=changes), redirect_stdout(output):
             _review("a" * 40)
         self.assertIn("Samples touched: 1", output.getvalue())

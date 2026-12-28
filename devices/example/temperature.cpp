@@ -1,3 +1,8 @@
+// @value temperature "Temperature" centi_celsius
+// @case "010254ff83" -125
+// @case "010258ff83" null
+// @case "" null
+
 #include "DeviceSamples.h"
 #include "SubgTemperature.h"
 
